@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saga Pattern &amp; Distributed Transactions — One Hour of Improvement</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">One Hour of Improvement &bull; Distributed Transactions</div>
+      <h1>The <span class="term" data-term="Saga" tabindex="0">Saga</span> Pattern, Compensations &amp; <span class="term" data-term="Transactional Outbox" tabindex="0">Transactional Outbox</span></h1>
+      <p class="subtitle">
+        How modern microservices keep money and inventory consistent across independent databases and external APIs (Payment Gateways, Airline PSS, Loyalty Ledgers) without <span class="term" data-term="2PC" tabindex="0">2PC</span>. <em>(Hover dotted terms for quick popovers; click for diagrams &amp; analogies.)</em>
+      </p>
+      <div class="meta-row">
+        <span class="badge core">2 Interactive Labs</span>
+        <span class="badge">Orchestration vs. Choreography</span>
+        <span class="badge">100% Offline + A4 Print</span>
+      </div>
+    </header>
+
+    <h2>The 1-Hour Learning Path</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 12%;">Lab</th>
+          <th style="width: 32%;">Title</th>
+          <th style="width: 12%;">Time</th>
+          <th>What You Will Master</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong><a href="saga-simulator.html">Lab 1</a></strong></td>
+          <td><a href="saga-simulator.html">Interactive Saga &amp; Compensation Simulator</a></td>
+          <td>30 min</td>
+          <td>Inject failures at Payment, Fulfillment, or <span class="term" data-term="Paid-but-Unissued" tabindex="0">Paid-but-Unissued</span> Timeout and watch the orchestrator run Read-After-Write checks and reverse <span class="term" data-term="Compensating Action" tabindex="0">Compensating Actions</span>.</td>
+        </tr>
+        <tr>
+          <td><strong><a href="outbox-and-idempotency.html">Lab 2</a></strong></td>
+          <td><a href="outbox-and-idempotency.html">Transactional Outbox, CDC &amp; Idempotency</a></td>
+          <td>30 min</td>
+          <td>Fixing the dual-write crash bug with <span class="term" data-term="Transactional Outbox" tabindex="0">Transactional Outbox</span> + <span class="term" data-term="CDC" tabindex="0">CDC</span>, plus <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span> keys and atomic SQL state guards for duplicate webhooks.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2><span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> vs. <span class="term" data-term="Choreography" tabindex="0">Choreography</span></h2>
+    <div class="grid-2">
+      <div class="card">
+        <h4><span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> (Recommended for Payments/Booking)</h4>
+        <ul>
+          <li>A central workflow engine (<strong>Temporal</strong>, AWS Step Functions, GCP Workflows) drives each step and owns retries/timeouts.</li>
+          <li>Easy to visualize state, debug stuck orders, and trigger reverse compensations cleanly.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4><span class="term" data-term="Choreography" tabindex="0">Choreography</span> (Best for Simple 2–3 Step Flows)</h4>
+        <ul>
+          <li>Services react to Kafka/PubSub events without a central controller.</li>
+          <li>Loose coupling, but quickly becomes "spaghetti events" when handling complex rollbacks across 4+ services.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="analogy-box">
+      <span class="analogy-title">Real-World Analogy: The Wedding Planner</span>
+      You cannot freeze the Venue, the Bank, and the Caterer in a single database lock (<span class="term" data-term="2PC" tabindex="0">2PC</span>). Instead, a <strong>Wedding Planner</strong> (<span class="term" data-term="Orchestration" tabindex="0">Orchestration</span>) holds the Venue, processes your transfer at the Bank, and confirms the Caterer. If the Venue falls through after you paid, the planner runs explicit undo steps (<span class="term" data-term="Compensating Action" tabindex="0">Compensating Actions</span>): cancel the Caterer and refund the Bank!
+    </div>
+  </main>
+
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+  <script src="saga-terms.js"></script>
+</body>
+</html>

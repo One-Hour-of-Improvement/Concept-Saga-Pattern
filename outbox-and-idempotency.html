@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 2: Transactional Outbox, CDC &amp; Idempotency</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .svg-box {
+      background: #ffffff; border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 12px; margin: 14px 0 18px; text-align: center;
+    }
+    .svg-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+    .svg-cap { margin-top: 8px; font-size: 12px; color: #475569; font-weight: 500; }
+    pre.code-snip {
+      margin: 8px 0 14px; padding: 11px 14px; border-radius: 8px;
+      background: #0f172a; color: #e2e8f0;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12px; line-height: 1.5; overflow-x: auto;
+    }
+    pre.code-snip .k { color: #38bdf8; font-weight: 700; }
+    pre.code-snip .c { color: #94a3b8; }
+    pre.code-snip .s { color: #34d399; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 2 of 2 &bull; Bulletproof Reliability</div>
+      <h1><span class="term" data-term="Transactional Outbox" tabindex="0">Transactional Outbox</span>, <span class="term" data-term="CDC" tabindex="0">CDC</span> &amp; <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span></h1>
+      <p class="subtitle">
+        A <span class="term" data-term="Saga" tabindex="0">Saga</span> is only as reliable as its message delivery. Here is how to eliminate the <strong>Dual-Write Crash Bug</strong> and handle duplicate payment webhooks safely.
+      </p>
+    </header>
+
+    <h2>1. The Dual-Write Bug vs. <span class="term" data-term="Transactional Outbox" tabindex="0">Transactional Outbox</span></h2>
+    <p>Never execute <code>db.Commit()</code> followed by <code>kafka.Publish()</code>! If your pod crashes in the 2ms between them, the database says <code>TICKETED</code> while downstream PDF/email/analytics workers never receive the event.</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 880 220" width="880" height="220" font-family="Inter, Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#475569"/></marker>
+          <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#059669"/></marker>
+        </defs>
+        <rect x="16" y="76" width="144" height="64" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+        <text x="88" y="105" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Booking Service</text>
+        <text x="88" y="124" text-anchor="middle" font-size="10" fill="#475569">(Go + SQL Tx)</text>
+
+        <line x1="160" y1="108" x2="218" y2="108" stroke="#475569" stroke-width="2" marker-end="url(#ar)"/>
+        <circle cx="189" cy="90" r="10" fill="#0f4c81"/><text x="189" y="94" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">1</text>
+
+        <rect x="222" y="24" width="234" height="168" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+        <text x="339" y="48" text-anchor="middle" font-size="12.5" font-weight="800" fill="#5b21b6">PostgreSQL (1 ACID Tx)</text>
+        <rect x="240" y="64" width="198" height="44" rx="6" fill="#ffffff" stroke="#c4b5fd"/>
+        <text x="339" y="83" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">UPDATE bookings</text>
+        <text x="339" y="99" text-anchor="middle" font-size="9.5" fill="#475569">SET status = 'TICKETED'</text>
+        <rect x="240" y="120" width="198" height="52" rx="6" fill="#ecfdf5" stroke="#10b981"/>
+        <text x="339" y="141" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">INSERT outbox_events</text>
+        <text x="339" y="158" text-anchor="middle" font-size="9.5" fill="#047857">(Commits atomically together!)</text>
+
+        <line x1="456" y1="146" x2="512" y2="146" stroke="#059669" stroke-width="2" marker-end="url(#arg)"/>
+        <circle cx="484" cy="128" r="10" fill="#059669"/><text x="484" y="132" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">2</text>
+
+        <rect x="516" y="114" width="136" height="64" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+        <text x="584" y="143" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">CDC Relay</text>
+        <text x="584" y="161" text-anchor="middle" font-size="9.5" fill="#78350f">Debezium / Datastream</text>
+
+        <line x1="652" y1="146" x2="704" y2="146" stroke="#059669" stroke-width="2" marker-end="url(#arg)"/>
+        <circle cx="678" cy="128" r="10" fill="#059669"/><text x="678" y="132" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">3</text>
+
+        <rect x="708" y="114" width="156" height="64" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
+        <text x="786" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f46">Kafka / PubSub</text>
+        <text x="786" y="160" text-anchor="middle" font-size="9.5" fill="#047857">At-least-once delivery</text>
+      </svg>
+      <div class="svg-cap">Figure 2.1 &mdash; Committing business state + outbox row in ONE PostgreSQL transaction guarantees zero lost events.</div>
+    </div>
+
+    <h2>2. <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span> &amp; Atomic SQL State Guards</h2>
+    <p>Because <span class="term" data-term="CDC" tabindex="0">CDC</span> and payment gateways deliver events <strong>at-least-once</strong> (duplicates &amp; out-of-order retries WILL happen!), protect every write with two SQL guards:</p>
+
+    <pre class="code-snip"><span class="c">-- Guard 1: Deduplicate retries via UNIQUE idempotency_key</span>
+<span class="k">INSERT INTO</span> webhook_log (gateway_tx_id, event_status)
+<span class="k">VALUES</span> ($1, $2) <span class="k">ON CONFLICT DO NOTHING</span>; <span class="c">-- 0 rows affected → already processed, return 200 OK!</span>
+
+<span class="c">-- Guard 2: Atomic State-Transition Guard (prevents late VA payment on an EXPIRED booking!)</span>
+<span class="k">UPDATE</span> bookings
+   <span class="k">SET</span> status = <span class="s">'ISSUING_TICKET'</span>, version = version + 1
+ <span class="k">WHERE</span> id = $1 <span class="k">AND</span> status = <span class="s">'AWAITING_PAYMENT'</span>;
+<span class="c">-- If 0 rows affected and booking is EXPIRED → route immediately to Auto-Refund Saga!</span></pre>
+
+    <div class="footer-nav no-print">
+      <a href="saga-simulator.html">&larr; Lab 1: Interactive Saga Simulator</a>
+      <a href="index.html">Back to Hub &uarr;</a>
+    </div>
+  </main>
+
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+  <script src="saga-terms.js"></script>
+</body>
+</html>

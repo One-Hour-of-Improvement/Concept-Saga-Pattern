@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 1: Interactive Saga &amp; Compensation Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .sim-panel {
+      border: 1.5px solid var(--border); border-radius: 10px;
+      background: var(--paper); overflow: hidden; margin: 16px 0 20px;
+    }
+    .sim-top {
+      padding: 12px 16px; background: var(--code-bg);
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .sc-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sc-btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--muted); cursor: pointer;
+    }
+    .sc-btn.on { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .sc-btn.on.bad { background: #dc2626; border-color: #dc2626; }
+    .sc-btn.on.warn { background: #d97706; border-color: #d97706; }
+    .play-btn {
+      background: #0f172a; color: #38bdf8; border: 1px solid #38bdf8;
+      padding: 6px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .sim-stage { padding: 18px 16px; }
+    .nodes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 780px) { .nodes { grid-template-columns: 1fr 1fr; } }
+    .node {
+      border: 2px solid var(--border); border-radius: 9px; padding: 12px;
+      background: var(--code-bg); transition: all 0.25s ease;
+    }
+    .node .n-step { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .node .n-name { font-size: 14px; font-weight: 800; margin: 3px 0; color: var(--ink); }
+    .node .n-st {
+      display: inline-block; margin-top: 5px; font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+      background: var(--paper); border: 1px solid var(--border); color: var(--muted);
+    }
+    .node.ok { border-color: #059669; background: var(--ok-bg); }
+    .node.ok .n-st { background: #059669; color: #fff; border-color: #059669; }
+    .node.fail { border-color: #dc2626; background: var(--warn-bg); }
+    .node.fail .n-st { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .node.comp { border-color: #d97706; background: var(--aws-bg); }
+    .node.comp .n-st { background: #d97706; color: #fff; border-color: #d97706; }
+
+    .trace-log {
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px 14px;
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px;
+      line-height: 1.6; min-height: 120px;
+    }
+    .trace-log .ok { color: #34d399; }
+    .trace-log .err { color: #f87171; font-weight: 700; }
+    .trace-log .cmp { color: #fbbf24; font-weight: 700; }
+    .trace-log .info { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 1 of 2 &bull; Interactive Execution Trace</div>
+      <h1><span class="term" data-term="Saga" tabindex="0">Saga</span> Failure &amp; <span class="term" data-term="Compensating Action" tabindex="0">Compensation</span> Simulator</h1>
+      <p class="subtitle">
+        Pick a failure mode below and click <strong>Run Saga</strong> to watch a centralized <span class="term" data-term="Orchestration" tabindex="0">Orchestrator</span> execute forward steps, handle <span class="term" data-term="Paid-but-Unissued" tabindex="0">Paid-but-Unissued</span> timeouts, and run reverse compensations.
+      </p>
+    </header>
+
+    <section class="sim-panel">
+      <div class="sim-top">
+        <div class="sc-btns" id="scBtns">
+          <button type="button" class="sc-btn on" data-sc="happy">1. Happy Path</button>
+          <button type="button" class="sc-btn" data-sc="pay_fail">2. Fail at Payment</button>
+          <button type="button" class="sc-btn" data-sc="issue_fail">3. Paid-but-Unissued (Refund)</button>
+          <button type="button" class="sc-btn" data-sc="timeout_ok">4. Timeout → GetPNR Recovers!</button>
+        </div>
+        <button type="button" class="play-btn" id="playBtn">Run Saga &rarr;</button>
+      </div>
+      <div class="sim-stage">
+        <div class="nodes">
+          <div class="node" id="n1"><div class="n-step">Step T1</div><div class="n-name">Hold Inventory / PNR</div><span class="n-st">IDLE</span></div>
+          <div class="node" id="n2"><div class="n-step">Step T2</div><div class="n-name">Reserve Loyalty Points</div><span class="n-st">IDLE</span></div>
+          <div class="node" id="n3"><div class="n-step">Step T3</div><div class="n-name">Capture Payment</div><span class="n-st">IDLE</span></div>
+          <div class="node" id="n4"><div class="n-step">Step T4</div><div class="n-name">Issue E-Ticket / Fulfill</div><span class="n-st">IDLE</span></div>
+        </div>
+        <div class="trace-log" id="traceLog">Select a scenario and click "Run Saga →" to trace forward execution &amp; reverse compensations.</div>
+      </div>
+    </section>
+
+    <h2>Saga Design Rules (Memorize for Interviews)</h2>
+    <table>
+      <thead><tr><th style="width: 26%;">Rule</th><th>Why It Matters in Production</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Pivot Transaction</strong></td><td>Step T3 (Payment Capture) is the <em>point of no return</em>—any failure after T3 requires either forward recovery (retries) or an explicit monetary refund.</td></tr>
+        <tr><td><strong>Reverse-Order Undo</strong></td><td>If T4 fails permanently, run compensations in reverse: <code>C3 (Refund Payment) &rarr; C2 (Restore Points) &rarr; C1 (Cancel PNR)</code>.</td></tr>
+        <tr><td><strong>Read-After-Write First</strong></td><td>On network timeout at T4, NEVER refund immediately! Query <code>GetPNR()</code> first—the airline may have issued the ticket before the response dropped.</td></tr>
+        <tr><td><strong>Idempotent Compensations</strong></td><td>Every undo step (<code>Refund</code>, <code>RestorePoints</code>) must accept an <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span> key so retries never double-refund a customer.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="footer-nav no-print">
+      <a href="index.html">&larr; Back to Hub</a>
+      <a href="outbox-and-idempotency.html">Next: Lab 2 — Transactional Outbox &amp; Idempotency &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    var SCENARIOS = {
+      happy: {
+        cls: '',
+        steps: [
+          ['n1', 'ok', 'HELD (PNR K8X9PQ)', 'ok', '[T1] PSS CreatePNR() → OK (PNR=K8X9PQ, TTL=20m)'],
+          ['n2', 'ok', 'RESERVED (-50k pts)', 'ok', '[T2] Loyalty SELECT FOR UPDATE → Reserved 50,000 pts'],
+          ['n3', 'ok', 'CAPTURED (QRIS)', 'ok', '[T3] Payment Webhook (HMAC verified) → CAPTURED'],
+          ['n4', 'ok', 'TICKETED (990-001)', 'ok', '[T4] PSS IssueTicket() → E-Ticket 990-001 issued! Outbox event written.']
+        ]
+      },
+      pay_fail: {
+        cls: 'bad',
+        steps: [
+          ['n1', 'ok', 'HELD (PNR K8X9PQ)', 'ok', '[T1] PSS CreatePNR() → OK (PNR=K8X9PQ)'],
+          ['n2', 'ok', 'RESERVED (-50k pts)', 'ok', '[T2] Loyalty Wallet → Reserved 50,000 pts'],
+          ['n3', 'fail', 'PAYMENT EXPIRED', 'err', '[T3] Payment deadline (TTL - 5m) expired → Triggering Reverse Compensations!'],
+          ['n2', 'comp', 'C2: POINTS RESTORED', 'cmp', '[C2] Compensate Loyalty → Restored +50,000 pts (idempotent)'],
+          ['n1', 'comp', 'C1: PNR CANCELLED', 'cmp', '[C1] Compensate PSS → CancelPNR(K8X9PQ) released seats cleanly.']
+        ]
+      },
+      issue_fail: {
+        cls: 'bad',
+        steps: [
+          ['n1', 'ok', 'HELD (PNR K8X9PQ)', 'ok', '[T1] PSS CreatePNR() → OK (PNR=K8X9PQ)'],
+          ['n2', 'ok', 'RESERVED (-50k pts)', 'ok', '[T2] Loyalty Wallet → Reserved 50,000 pts'],
+          ['n3', 'ok', 'CAPTURED (BCA VA)', 'ok', '[T3] Payment Webhook → CAPTURED (Point of no return!)'],
+          ['n4', 'fail', 'PAID-BUT-UNISSUED!', 'err', '[T4] PSS IssueTicket() → 500 Error (Agency deposit empty / PNR expired)'],
+          ['n4', 'fail', 'GetPNR() = UNISSUED', 'info', '[Recovery] Read-After-Write GetPNR() confirms no ticket → Retries exhausted → Auto-Refund!'],
+          ['n3', 'comp', 'C3: AUTO-REFUNDED', 'cmp', '[C3] Compensate Payment → Idempotent Refund API succeeded'],
+          ['n2', 'comp', 'C2: POINTS RESTORED', 'cmp', '[C2] Compensate Loyalty → Restored +50,000 pts'],
+          ['n1', 'comp', 'C1: PNR VOIDED', 'cmp', '[C1] Compensate PSS → Marked FAILED / REFUNDED; user notified.']
+        ]
+      },
+      timeout_ok: {
+        cls: 'warn',
+        steps: [
+          ['n1', 'ok', 'HELD (PNR K8X9PQ)', 'ok', '[T1] PSS CreatePNR() → OK (PNR=K8X9PQ)'],
+          ['n2', 'ok', 'RESERVED (-50k pts)', 'ok', '[T2] Loyalty Wallet → Reserved 50,000 pts'],
+          ['n3', 'ok', 'CAPTURED (Card)', 'ok', '[T3] Payment Captured → Proceeding to Issuance'],
+          ['n4', 'fail', 'NETWORK TIMEOUT!', 'err', '[T4] PSS IssueTicket() timed out at 10s! Ambiguous state — DO NOT REFUND YET!'],
+          ['n4', 'comp', 'GetPNR() CHECKING...', 'info', '[Recovery] Read-After-Write: Calling PSS GetPNR(K8X9PQ)...'],
+          ['n4', 'ok', 'RECOVERED (990-001)', 'ok', '[Recovery] GetPNR() returned E-Ticket 990-001! Airline DID issue it → Marked TICKETED ✓']
+        ]
+      }
+    };
+
+    var cur = 'happy', timers = [];
+    var btns = document.querySelectorAll('#scBtns .sc-btn');
+    var log = document.getElementById('traceLog');
+
+    function resetNodes() {
+      ['n1','n2','n3','n4'].forEach(function (id) {
+        var el = document.getElementById(id);
+        el.className = 'node';
+        el.querySelector('.n-st').textContent = 'IDLE';
+      });
+    }
+    function run(scKey) {
+      timers.forEach(clearTimeout); timers = [];
+      cur = scKey;
+      var sc = SCENARIOS[scKey];
+      btns.forEach(function (b) {
+        var on = b.getAttribute('data-sc') === scKey;
+        b.className = 'sc-btn' + (on ? ' on ' + sc.cls : '');
+      });
+      resetNodes();
+      log.innerHTML = '';
+      sc.steps.forEach(function (st, i) {
+        timers.push(setTimeout(function () {
+          var el = document.getElementById(st[0]);
+          el.className = 'node ' + st[1];
+          el.querySelector('.n-st').textContent = st[2];
+          var line = document.createElement('div');
+          line.className = st[3];
+          line.textContent = st[4];
+          log.appendChild(line);
+        }, i * 520));
+      });
+    }
+
+    btns.forEach(function (b) { b.addEventListener('click', function () { run(b.getAttribute('data-sc')); }); });
+    document.getElementById('playBtn').addEventListener('click', function () { run(cur); });
+    run('happy');
+  })();
+  </script>
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+  <script src="saga-terms.js"></script>
+</body>
+</html>
